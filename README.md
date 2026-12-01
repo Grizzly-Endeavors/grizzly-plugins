@@ -31,6 +31,7 @@ Update later with `/plugin marketplace update grizzly-plugins`.
 
 - **hammer-time** — simplicity-first reasoning lens for cutting through overcomplicated designs; user-invoked.
 - **clean-sheet** — planning lens that designs what should exist rather than tweaking what does: Socratic goals interview, clean-sheet design, existing work mined as evidence, options priced by AI-era costs; user-invoked.
+- **dragon-chasing** — recalibrates to agentic economics for ambitious, first-principles engineering goals: code volume is cheap, while hard ceilings, verifiability, and nuance are the real constraints; user-invoked.
 - **make-it-math** — turns a recurring frustration or vague preference into a single fitness-function equation that makes tradeoffs legible to agents, validated with a blind dry-run.
 - **pull-focus** — periodic step during iterative refinement that rebuilds each area of work around one focal point, dropping stale framing and moving tangents into their own shots.
 
