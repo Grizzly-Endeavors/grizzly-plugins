@@ -47,7 +47,7 @@ Update later with `/plugin marketplace update grizzly-plugins`.
 
 - **tending** — five modes (Rounds, Sweep, Distill, Gather, and unattended Garden) for making a codebase feel cared-for across code, user surfaces, and agent files; user-invoked.
 - **issue-triage** — triages GitHub issues skeptically: verifies claims against code and docs, pulls out the underlying need, and brings the user only the decisions the codebase can't settle.
-- **orchestrate** — Claude Code orchestration playbook: gather requirements, chunk work, and drive `scout`, `implementer`, verifier (`crank-turner`), and `reviewer` agents through to merged PRs.
+- **orchestrate** — orchestration playbook (Claude Code and Antigravity): gather requirements, chunk work, and drive `scout`, `implementer`, verifier (`crank-turner`), and `reviewer` agents through to merged PRs.
 - **workbench** — build an interactive diagram or browser tool as a self-contained HTML bundle in the personal workbench server (`~/workbench/tools/`).
 - **adr** — create or update Architectural Decision Records in `docs/decisions/` that capture the *why* behind non-obvious decisions.
 - **tweaks** — batch-tweak session lane for a run of small, unrelated changes on one branch and one PR; user-invoked.
