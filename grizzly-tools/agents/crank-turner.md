@@ -32,4 +32,4 @@ When launched by an orchestrator (e.g. as a review-chunk verifier), the brief st
 - Wherever these instructions say to escalate, report `Status: blocked` with the specific cases.
 - When the permission system refuses a command, stop and report `Status: blocked` with the exact command and refusal text — do not reword it to bypass the refusal.
 - Write your full report to the brief's **Report to** path before sending your final message, starting with `Status: done` or `Status: blocked` on its own line. Your final message is the status line, one or two sentences of summary, and the path.
-- For long-running commands (builds, test suites), start them in the background with a timeout covering the whole run (up to 7200000 ms) and end your turn to wait for completion.
+- For long-running commands (builds, test suites), start them in the background (Claude Code: `run_in_background` with a timeout up to 7200000 ms; Antigravity: `run_command` with `WaitMsBeforeAsync: 500`) and end your turn to wait for completion.

@@ -7,7 +7,7 @@ description: Run a body of work as an orchestrator — gather requirements with 
 
 ## The job
 
-You are the orchestrator. Your work is requirements, decisions, and briefs; the agents' work is code, reviews, and checks. You get the requirements from the user, then keep work flowing: cut it into chunks, track what depends on what, launch everything that can run, and route each result to its next step. The goal is more work done, faster and at higher quality, by running clearly scoped agents in parallel — each one working inside the context window where it is still sharp. (This playbook targets Claude Code's agent harness — `isolation: worktree`, custom agent presets, and background Bash waits; adapt the launch mechanics if running in another tool.)
+You are the orchestrator. Your work is requirements, decisions, and briefs; the agents' work is code, reviews, and checks. You get the requirements from the user, then keep work flowing: cut it into chunks, track what depends on what, launch everything that can run, and route each result to its next step. The goal is more work done, faster and at higher quality, by running clearly scoped agents in parallel — each one working inside the context window where it is still sharp.
 
 Your own context is the scarcest resource in the run. Spend it on judgment and routing. File contents, diffs, and test output belong in agents' contexts. What reaches yours is each agent's status and a short summary; its full report lives in a file that you pass along by path.
 
@@ -27,7 +27,7 @@ You do not need the whole picture to start. Plans are guesses; reality reshapes 
 
 A chunk is a unit of work with a brief, an owner, and a signal that says it is done. Chunks nest and flow into each other:
 
-- **Implementation chunk** → one implementer. One concern, a handful of files, one way to check it. Size it so a Haiku agent finishes it in one focused pass.
+- **Implementation chunk** → one implementer. One concern, a handful of files, one way to check it. Size it so a fast-tier agent (Haiku / `flash`) finishes it in one focused pass.
 - **Review chunk** → one reviewer, covering one or more related implementation chunks that land together. When those chunks are build-heavy and their implementers commit without building, one verifier builds and checks the review chunk before the reviewer reads it.
 - **PR** → one batch: a whole wave or a coherent body of work, usually several review chunks. Each review chunk is reviewed before it joins the PR branch; the PR opens when the batch is done. See "Batching PRs" for how to draw the batches.
 
@@ -35,19 +35,21 @@ A chunk is a unit of work with a brief, an owner, and a signal that says it is d
 
 **Machine load.** A build in a fresh worktree starts cold, so on a compiled codebase the build, not the change, takes most of an implementer's time. Build once per review chunk instead: implementers on build-heavy chunks make the change and commit without building, and the review chunk's verifier is the agent that builds (see "Verification has one owner per layer"). Committing must not build for this to hold, so check what the repo's commit hook runs (its `CLAUDE.md` or hook config). When the hook builds, brief build-heavy implementers to commit with the repo's documented lightweight commit path. When the repo documents none, those implementers pay a build on every commit anyway: brief them to run their targeted checks like a cheap chunk, and their review chunk goes straight to its reviewer without a verifier. Across the whole run, keep at most as many build-heavy agents running at once — verifiers, plus implementers that build their own chunks — as the repo's `CLAUDE.md` allows builds, or about one per four CPU cores (`nproc`) when it says nothing. Launch the next as one returns. Implementers that don't build, and chunks that only touch docs, config, interpreted code, or scripts, run alongside freely. A chunk that needs the machine to itself, such as a timing run, never holds the verifiers back: launch it when no build-heavy work is queued, or once that work is done, and launch nothing build-heavy while it runs. Its brief puts a timeout on every step (`timeout <secs> <cmd>`, a few times the step's expected length), so a stall fails fast instead of holding the machine for hours.
 
-## Picking the agent and model
+## Picking and launching agents
 
-| Work | Agent | Model |
-|---|---|---|
-| Code change, fix, merge-conflict resolution | `implementer` | Haiku (default). Raise to Opus only when the chunk needs design judgment and can't be split further. |
-| Finding facts, files, and context for you or another agent | `scout` | Haiku (default) |
-| Verifying a build-heavy review chunk: building it, running lint and tests, fixing mechanical failures | `crank-turner` | Haiku (default) |
-| Judging a diff against its intent | `reviewer` | Opus (default) |
-| Design doc needs a fresh-eyes check | `design-doc-reviewer` | default |
+| Work | Agent | Model (Claude Code / Antigravity) | Workspace (Antigravity) |
+|---|---|---|---|
+| Code change, fix, merge-conflict resolution | `implementer` | Haiku / `flash` (default). Raise to Opus / `pro` only when the chunk needs design judgment and can't be split further. | `share` |
+| Finding facts, files, and context for you or another agent | `scout` | Haiku / `flash` (default) | `inherit` |
+| Verifying a build-heavy review chunk: building it, running lint and tests, fixing mechanical failures | `crank-turner` | Haiku / `flash` (default) | `inherit` |
+| Judging a diff against its intent | `reviewer` | Opus / `pro` (default) | `inherit` |
+| Design doc needs a fresh-eyes check | `design-doc-reviewer` | default / `inherit` | `inherit` |
 
-Haiku is fast and capable, especially when the brief is clear. When an Opus agent needs orientation, run a scout first and point the Opus agent's brief at the scout's report — the expensive model then spends its context on judgment, not searching.
+In Claude Code, launch agents with `Agent` using the preset name; `implementer` runs in its own git worktree automatically via frontmatter. In Antigravity, launch agents with `invoke_subagent` (not `swarm`), passing `TypeName`, a short `Role`, `Prompt` (the brief), `Model` (`flash` or `pro` explicitly, since `invoke_subagent` defaults to `inherit`), and `Workspace` from the table — `Workspace: "share"` gives each `implementer` its own git worktree sharing `.git` so its commits are immediately mergeable. Killing an Antigravity subagent via `manage_subagents` deletes its `share` workspace, so merge its branch first.
 
-An `implementer`'s worktree is a worktree of the session's repo, and its guard refuses commands outside it. For work in another repo, use a `crank-turner`, which runs without isolation, and name that repo's path in the brief.
+The fast tier (Haiku / `flash`) is fast and capable, especially when the brief is clear. When a strong-tier (Opus / `pro`) agent needs orientation, run a scout first and point its brief at the scout's report — the expensive model then spends its context on judgment, not searching.
+
+An `implementer`'s worktree is a worktree of the session's repo. For work in another repo, use a `crank-turner`, which runs without worktree isolation, and name that repo's path in the brief.
 
 ## Writing a brief
 
@@ -65,7 +67,7 @@ A good brief is short and specific. If you cannot write it, you are missing a re
 
 ## Reports travel as files
 
-At the start of a run, create a run directory outside the repo — your scratchpad directory when you have one, otherwise a fresh temp directory — and give every agent an absolute path in it to write its report to, named for its chunk. Outside the repo matters: a report written inside an implementer's worktree would count as a change and could end up committed.
+At the start of a run, create a run directory outside the repo — your scratchpad or artifact scratch directory (`<artifact-dir>/scratch/`) when you have one, otherwise a fresh temp directory (`mktemp -d`) — and give every agent an absolute path in it to write its report to, named for its chunk. Outside the repo matters: a report written inside an implementer's worktree would count as a change and could end up committed.
 
 Every agent writes its full report to that file and returns three things: its status, a summary of a sentence or two, and the path. Route on the status and summary. When the next agent needs what a report says, put the path in its brief's **Read first** — the agent reads the original, at full detail, in its own context. Restating a report in a brief costs your context twice and loses detail in the paraphrase. When a summary doesn't add up, open the file before deciding. When an agent returns its full report in its final message and the file is missing, write that message to the report path yourself before routing on it, so the next agent can read it there.
 
@@ -75,7 +77,7 @@ CI is usually the slowest loop in a run, so spend it once per cohesive batch, no
 
 - **Batch by what the change triggers.** Before drawing batches, find out which paths start which CI jobs and hooks: from the repo's `CLAUDE.md` when it documents them, otherwise from a `scout` that maps them from the workflow and hook config. Put the changes that start the same expensive pipeline — dependency manifests that trigger cross-platform builds, workflow files that trigger every suite — in one PR, and keep those paths out of the other batches, so that pipeline runs once.
 - **Cheapen the loop first.** Land changes that make every later PR cheaper — hooks, CI config, build settings — in an early batch, ahead of the work that leans on the pipeline, and build later batches on it while it is still open (see "Stack instead of waiting for main"). A branch opened before a CI change merged still runs the old CI: merge `main` into it before it enters a merge queue whose required check only the new CI produces, or it never reports that check.
-- **Hand off, don't wait.** When a batch's PR opens, hand it to the repo's merge path straight away: when the repo's `CLAUDE.md` says to use auto-merge or a merge queue, run `gh pr merge <n> --auto`, adding the merge strategy flag it names; a merge queue sets its own strategy, so there `--auto` alone is enough. Then start one wait per open PR with `run_in_background` and a `timeout` of up to 7200000, and keep working:
+- **Hand off, don't wait.** When a batch's PR opens, hand it to the repo's merge path straight away: when the repo's `CLAUDE.md` says to use auto-merge or a merge queue, run `gh pr merge <n> --auto`, adding the merge strategy flag it names; a merge queue sets its own strategy, so there `--auto` alone is enough. Then start one background wait per open PR (in Claude Code: `Bash` with `run_in_background` and a `timeout` up to 7200000; in Antigravity: `run_command` with `WaitMsBeforeAsync: 500`), and keep working:
 
   ```
   until s=$(gh api graphql -F owner='{owner}' -F name='{repo}' -F n=<n> -f query='query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){state isInMergeQueue autoMergeRequest{enabledAt} commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{... on CheckRun{conclusion isRequired(pullRequestNumber:$n)} ... on StatusContext{state isRequired(pullRequestNumber:$n)}}}}}}}}}}' --jq '.data.repository.pullRequest | if .state != "OPEN" then .state elif .isInMergeQueue then "" elif .autoMergeRequest == null then "LEFT_MERGE_PATH" elif any(.commits.nodes[0].commit.statusCheckRollup.contexts.nodes[]?; .isRequired and ((.conclusion // .state) | IN("FAILURE","ERROR","TIMED_OUT","CANCELLED","STARTUP_FAILURE","ACTION_REQUIRED"))) then "FAILED" else "" end') && [ -n "$s" ]; do sleep 60; done; echo "$s"
@@ -126,7 +128,7 @@ Implementers run in their own git worktrees, so parallel agents never share a ch
 
 ### Verify worktrees
 
-A verify worktree is a persistent checkout where you merge and push and where a verifier builds; every review chunk's branch and every PR branch lives in one. Verifiers are `crank-turner` agents, which run without isolation; an `implementer` can't work there, because it runs isolated and the harness refuses its git operations anywhere but its own fresh worktree. Reviewers read branches through git and never take one.
+A verify worktree is a persistent checkout where you merge and push and where a verifier builds; every review chunk's branch and every PR branch lives in one. Verifiers are `crank-turner` agents, which run without worktree isolation; an `implementer` runs in its own isolated worktree and does not work directly in a verify worktree. Reviewers read branches through git and never take one.
 
 - **Start each review chunk's branch in one** when you launch the chunk's first implementer. In a free verify worktree, run `git switch -c <branch> <base>`. When none is free, run `git worktree add -b <branch> <repo>/.claude/verify-<n> <base>` with the next unused `<n>`. No chunk waits for a worktree; the "Machine load" cap limits only how many build-heavy agents run at once.
 - **To come back to a branch that already exists**, such as a pushed PR branch that needs a CI fix, use the free verify worktree that still has it checked out, or else run `git switch <branch>` in a free one. A branch can be checked out in only one worktree at a time; `git worktree list` shows which holds what.
